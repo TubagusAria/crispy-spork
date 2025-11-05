@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>To-Do List (single file)</title>
+  <style>
+    :root{--bg:#f5f7fb;--card:#fff;--muted:#6b7280;--accent:#2563eb}
+    *{box-sizing:border-box}html,body{height:100%}body{margin:0;font-family:Inter,Segoe UI,Arial,Helvetica,sans-serif;background:linear-gradient(180deg,var(--bg),#eef2ff);display:flex;align-items:center;justify-content:center;padding:24px}
+    .app{width:100%;max-width:760px;background:var(--card);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,0.08);padding:20px}
+    h1{margin:0 0 14px}
+    .todo-form{display:flex;gap:8px;margin-bottom:12px}
+    #todo-input{flex:1;padding:10px 12px;border:1px solid #e6e9ef;border-radius:8px;font-size:15px}
+    #add-btn{background:var(--accent);color:white;border:none;padding:10px 14px;border-radius:8px;cursor:pointer}
+    .todo-list{list-style:none;padding:0;margin:0}
+    .todo-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;border:1px solid #f0f0f3;margin-bottom:8px;background:#fff}
+    .todo-item.drag-over{outline:2px dashed #9ca3ff}
+    .todo-item.completed{opacity:.6;text-decoration:line-through}
+    .todo-label{flex:1}
+    .btn{background:transparent;border:none;cursor:pointer;color:var(--muted)}
+    .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted)}
+    @media (max-width:480px){.app{padding:14px}#add-btn{padding:10px}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>To‑Do List</h1>
+
+    <form id="todo-form" class="todo-form" autocomplete="off">
+      <input id="todo-input" placeholder="Tambahkan tugas baru..." aria-label="tugas" />
+      <button id="add-btn" type="submit">Tambah</button>
+    </form>
+
+    <section>
+      <ul id="todo-list" class="todo-list" aria-live="polite"></ul>
+    </section>
+
+    <div class="footer">
+      <button id="clear-completed">Hapus selesai</button>
+      <span id="counter">0 tugas</span>
+    </div>
+  </main>
+
+  <script>
+    // Single-file To-Do with drag & drop reorder and localStorage persistence
+    (function(){
+      const LS_KEY = 'todo-web.tasks.v1';
+      const form = document.getElementById('todo-form');
+      const input = document.getElementById('todo-input');
+      const listEl = document.getElementById('todo-list');
+      const counter = document.getElementById('counter');
+      const clearBtn = document.getElementById('clear-completed');
+
+      let tasks = load();
+      let dragSrcId = null;
+
+      function load(){
+        try{const raw = localStorage.getItem(LS_KEY); return raw?JSON.parse(raw):[];}catch(e){console.error(e);return[]}
+      }
+      function save(){ localStorage.setItem(LS_KEY, JSON.stringify(tasks)); }
+
+      function render(){
+        listEl.innerHTML = '';
+        for(const t of tasks){
+          const li = document.createElement('li');
+          li.className = 'todo-item' + (t.done? ' completed':'');
+          li.setAttribute('draggable','true');
+          li.dataset.id = t.id;
+
+          // drag events
+          li.addEventListener('dragstart', (ev)=>{ dragSrcId = t.id; ev.dataTransfer.effectAllowed='move'; ev.dataTransfer.setData('text/plain', t.id); li.style.opacity='0.6'; });
+          li.addEventListener('dragend', ()=>{ li.style.opacity='1'; document.querySelectorAll('.todo-item').forEach(e=>e.classList.remove('drag-over')); });
+          li.addEventListener('dragover', (ev)=>{ ev.preventDefault(); ev.dataTransfer.dropEffect='move'; li.classList.add('drag-over'); });
+          li.addEventListener('dragleave', ()=> li.classList.remove('drag-over'));
+          li.addEventListener('drop', (ev)=>{ ev.preventDefault(); li.classList.remove('drag-over'); const srcId = ev.dataTransfer.getData('text/plain') || dragSrcId; const tgtId = t.id; if(srcId && srcId!==tgtId) reorder(srcId, tgtId); });
+
+          const checkbox = document.createElement('input'); checkbox.type='checkbox'; checkbox.checked=!!t.done; checkbox.addEventListener('change', ()=> toggle(t.id));
+          const label = document.createElement('div'); label.className='todo-label'; label.textContent = t.text;
+          const del = document.createElement('button'); del.className='btn'; del.title='Hapus'; del.innerHTML='🗑'; del.addEventListener('click', ()=> removeTask(t.id));
+
+          li.appendChild(checkbox); li.appendChild(label); li.appendChild(del);
+          listEl.appendChild(li);
+        }
+        counter.textContent = `${tasks.filter(t=>!t.done).length} tugas`;
+      }
+
+      function addTask(text){ if(!text) return; const task = { id: Date.now().toString(36), text, done:false }; tasks.unshift(task); save(); render(); }
+      function toggle(id){ tasks = tasks.map(t=> t.id===id ? {...t, done: !t.done} : t); save(); render(); }
+      function removeTask(id){ tasks = tasks.filter(t=> t.id !== id); save(); render(); }
+      function clearCompleted(){ tasks = tasks.filter(t=> !t.done); save(); render(); }
+
+      function reorder(srcId, tgtId){
+        const srcIdx = tasks.findIndex(t=>t.id===srcId); const tgtIdx = tasks.findIndex(t=>t.id===tgtId);
+        if(srcIdx<0 || tgtIdx<0) return;
+        const [item] = tasks.splice(srcIdx,1);
+        tasks.splice(tgtIdx,0,item);
+        save(); render();
+      }
+
+      form.addEventListener('submit', (e)=>{ e.preventDefault(); addTask(input.value.trim()); input.value=''; input.focus(); });
+      clearBtn.addEventListener('click', clearCompleted);
+
+      // initial render
+      render();
+    })();
+  </script>
+</body>
+</html>
